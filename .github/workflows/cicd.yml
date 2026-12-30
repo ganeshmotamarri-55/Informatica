@@ -1,0 +1,102 @@
+name: IDMC CI/CD Dev to QA
+
+on:
+  push:
+    branches:
+      - dev           # Runs when you push to dev
+
+env:
+  SOURCE_BRANCH: dev   # Change this if your source branch is different
+  TARGET_BRANCH: main  # Change this to your QA/prod branch
+
+jobs:
+  deploy-and-promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # Required to push to the target branch
+
+    steps:
+      # 1️⃣ Checkout the source branch (dev)
+      - name: Checkout source branch
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ env.SOURCE_BRANCH }}
+
+      # 2️⃣ Login to IDMC and capture Session ID
+      - name: Login to IDMC
+        id: idmc_login
+        run: |
+          RESPONSE=$(curl -s -X POST "${{ secrets.IDMC_POD_URL }}/ma/api/v2/user/login" \
+            -H "Content-Type: application/json" \
+            -d '{"icSessionId":"","username":"${{ secrets.IDMC_USER }}","password":"${{ secrets.IDMC_PASSWORD }}"}')
+          
+          SESSION_ID=$(echo "$RESPONSE" | jq -r '.icSessionId')
+          
+          if [ "$SESSION_ID" = "null" ] || [ -z "$SESSION_ID" ]; then
+            echo "❌ IDMC login failed"
+            echo "$RESPONSE"
+            exit 1
+          fi
+          
+          echo "SESSION_ID=$SESSION_ID" >> $GITHUB_ENV
+          echo "✅ Logged into IDMC"
+
+      # 3️⃣ Trigger the IDMC job/taskflow in QA
+      - name: Trigger IDMC Job
+        id: idmc_trigger
+        run: |
+          # Replace the payload with your actual task/taskflow name and type
+          RUN_RESPONSE=$(curl -s -X POST "${{ secrets.IDMC_POD_URL }}/api/v2/job" \
+            -H "Content-Type: application/json" \
+            -H "icSessionId: ${{ env.SESSION_ID }}" \
+            -d '{"@type":"job","taskObjectName":"tf_QA_Test","taskType":"TASKFLOW"}')
+          
+          RUN_ID=$(echo "$RUN_RESPONSE" | jq -r '.runId')
+          
+          if [ "$RUN_ID" = "null" ] || [ -z "$RUN_ID" ]; then
+            echo "❌ Failed to trigger IDMC job"
+            echo "$RUN_RESPONSE"
+            exit 1
+          fi
+          
+          echo "RUN_ID=$RUN_ID" >> $GITHUB_ENV
+          echo "🚀 IDMC job started — Run ID: $RUN_ID"
+
+      # 4️⃣ Poll IDMC until the job finishes
+      - name: Wait for IDMC Job to Complete
+        run: |
+          STATE=3  # 3 = Running
+          MAX_ATTEMPTS=60   # ~15 minutes if polling every 15 seconds
+          COUNT=0
+
+          while [ $STATE -eq 3 ] && [ $COUNT -lt $MAX_ATTEMPTS ]; do
+            echo "⏳ Waiting for IDMC job… (attempt $COUNT)"
+            sleep 15
+            COUNT=$((COUNT + 1))
+
+            STATUS_RESPONSE=$(curl -s -X GET "${{ secrets.IDMC_POD_URL }}/api/v2/activity/activityLog?runId=${{ env.RUN_ID }}" \
+              -H "icSessionId: ${{ env.SESSION_ID }}")
+
+            STATE=$(echo "$STATUS_RESPONSE" | jq -r '.[0].state')
+          done
+
+          if [ $STATE -ne 0 ]; then
+            echo "❌ IDMC job did not succeed. Final state: $STATE"
+            exit 1
+          fi
+
+          echo "✅ IDMC job completed successfully!"
+
+      # 5️⃣ Only reached if the job succeeded → Promote to target branch
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Push Source to Target
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git push origin ${{ env.SOURCE_BRANCH }}:${{ env.TARGET_BRANCH }} --force
+          echo "🎉 Promoted ${{ env.SOURCE_BRANCH }} → ${{ env.TARGET_BRANCH }}"
