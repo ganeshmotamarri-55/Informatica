@@ -3,24 +3,29 @@ name: Sync master → main
 on:
   push:
     branches:
-      - master          # only run when master gets new commits
+      - master          # runs only when you push to master
 
 jobs:
   mirror:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # allows the action to push to main
     steps:
-      - name: Checkout main (target)
+      # 1️⃣ Checkout the SOURCE branch (master) so a local `master` ref exists
+      - name: Checkout master
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: main
+          ref: master
 
+      # 2️⃣ Set the git identity for the automated push
       - name: Configure git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Force‑push master onto main
+      # 3️⃣ Force-push master onto main
+      - name: Push master to main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
