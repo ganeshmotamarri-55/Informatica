@@ -1,12 +1,10 @@
-name: transfer-master-to-main
+name: Sync master to main
 
-# Trigger the workflow every time commits are pushed to master
 on:
   push:
     branches:
       - master
 
-# The job that performs the transfer
 jobs:
   sync-master-to-main:
     runs-on: ubuntu-latest
@@ -15,19 +13,22 @@ jobs:
       TARGET_BRANCH: main
 
     steps:
-      # 1️⃣ Fetch and clone the code so that we are working with the latest version
+      # checkout@v5 targets Node.js 24 and removes the deprecation warning
       - name: Checkout target branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
-          fetch-depth: 0  # We need the entire history
+          fetch-depth: 0
+          ref: ${{ env.TARGET_BRANCH }}
 
-      # 2️⃣ Prepare Git identity
       - name: Configure Git user
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@norepor"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      # 3️⃣ Force push the master branch to main (copies all changes)
-      - name: Push master branch changes to main
+      - name: Push master to main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git push origin master:main
+          # --force makes main an exact mirror of master.
+          # Remove --force if you only want fast-forward updates.
+          git push origin master:main --force
