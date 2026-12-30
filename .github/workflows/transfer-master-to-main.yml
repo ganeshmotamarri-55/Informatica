@@ -1,34 +1,27 @@
-name: Sync master to main
+name: Sync master → main
 
 on:
   push:
     branches:
-      - master
+      - master          # only run when master gets new commits
 
 jobs:
-  sync-master-to-main:
+  mirror:
     runs-on: ubuntu-latest
-    env:
-      SOURCE_BRANCH: master
-      TARGET_BRANCH: main
-
     steps:
-      # checkout@v5 targets Node.js 24 and removes the deprecation warning
-      - name: Checkout target branch
+      - name: Checkout main (target)
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ env.TARGET_BRANCH }}
+          ref: main
 
-      - name: Configure Git user
+      - name: Configure git
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Push master to main
+      - name: Force‑push master onto main
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # --force makes main an exact mirror of master.
-          # Remove --force if you only want fast-forward updates.
           git push origin master:main --force
