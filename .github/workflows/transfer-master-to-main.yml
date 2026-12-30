@@ -1,0 +1,33 @@
+name: transfer-master-to-main
+
+# Trigger the workflow every time commits are pushed to master
+on:
+  push:
+    branches:
+      - master
+
+# The job that performs the transfer
+jobs:
+  sync-master-to-main:
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_BRANCH: master
+      TARGET_BRANCH: main
+
+    steps:
+      # 1️⃣ Fetch and clone the code so that we are working with the latest version
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # We need the entire history
+
+      # 2️⃣ Prepare Git identity
+      - name: Configure Git user
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@norepor"
+
+      # 3️⃣ Force push the master branch to main (copies all changes)
+      - name: Push master branch changes to main
+        run: |
+          git push origin master:main
