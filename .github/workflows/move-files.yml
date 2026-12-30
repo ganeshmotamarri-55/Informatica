@@ -24,7 +24,7 @@ jobs:
       # ----------------------------------------------------------------
       # 👉 USER‑CONFIGURATION – change these three values
       # ----------------------------------------------------------------
-      SOURCE_BRANCH: dev          # ← branch to copy *from*
+      SOURCE_BRANCH: master          # ← branch to copy *from*
       TARGET_BRANCH: main         # ← branch to copy *into*
       BRANCH_SUFFIX: "sync‑from‑dev"   # optional, appears in commit msg
       # ----------------------------------------------------------------
